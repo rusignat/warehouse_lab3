@@ -1,5 +1,7 @@
 package mediator.warehouse;
 
+import logger.*;
+import logger.loggerType.NullLogger;
 import mediator.Mediator;
 import mediator.warehouse.product.Product;
 
@@ -15,6 +17,7 @@ public class Warehouse {
     private final int warehouseId;
     private final int maxSize;
     private final String nameWarehouse;
+    private ILogger logger = new NullLogger();
 
     private static int nextId = 1;
 
@@ -31,6 +34,7 @@ public class Warehouse {
     public void addProduct (Product product) {
         putProduct(product);
         if (mediator != null) mediator.notifyProductAdded(this, product);
+        log(Source.WAREHOUSE, "Товар " + product.getName() + " (ID " + product.getId() + ") добавлен на склад " + nameWarehouse + ", остаток " + product.getQuantity().getValue());
     }
 
     private void putProduct(Product product) {
@@ -50,6 +54,7 @@ public class Warehouse {
         }
         if (mediator != null) mediator.notifyProductRemoving(this, product);
         removeProductOfWarehouse(product);
+        log(Source.WAREHOUSE, "Товар " + product.getName() + " (ID " + product.getId() + ") удалён со склада " + nameWarehouse);
     }
 
     public Product findById (int id) {
@@ -76,8 +81,10 @@ public class Warehouse {
         if (product == null) {
             throw new IllegalArgumentException("Ошибка: Товар с ID " + productId + " не найден на складе");
         }
+        int oldPrice = product.getPrice().getValue();
         product.changePrice(delta);
         if (mediator != null) mediator.notifyPriceChanged(product, delta);
+        log(Source.PRICE, "цена продукта: " + product.getName() + "изменилась с " + oldPrice + " на " + product.getPrice().getValue());
     }
 
     public void changeQuantity(int id, int delta) {
@@ -94,6 +101,7 @@ public class Warehouse {
             throw new IllegalArgumentException("Ошибка: Товар с ID " + id + " не найден на складе");
         }
         product.changeQuantity(delta);
+        log(Source.WAREHOUSE, "Остаток товара " + product.getName() + " на складе " + nameWarehouse + " изменён на " + delta + ", теперь " + product.getQuantity().getValue());
 
         if (product.getQuantity().getValue() == 0) {
             archiveProducts.put(id, product);
@@ -108,11 +116,21 @@ public class Warehouse {
         other.putProduct(product);
         this.removeProductOfWarehouse(product);
         if (mediator != null) mediator.notifyProductMoved(this, other, product);
+        log(Source.WAREHOUSE, "Товар " + product.getName() + " (ID " + product.getId() + ") перемещён со склада " + nameWarehouse + " на склад " + other.getNameWarehouse());
     }
 
     private void removeProductOfWarehouse(Product product) {
         activeProducts.remove(product.getId());
         archiveProducts.remove(product.getId());
+    }
+
+    public void setLogger(ILogger logger) {
+        if (logger == null) throw new IllegalArgumentException("Ошибка: logger не может быть null");
+        this.logger = logger;
+    }
+
+    private void log(Source source, String message) {
+        logger.log(new LogEvent(Level.INFO, source, message));
     }
 
     public int getWarehouseId() {return warehouseId;}
@@ -121,4 +139,11 @@ public class Warehouse {
     public void setMediator(Mediator mediator) {this.mediator = mediator;}
 
     public Collection<Product> getActiveProducts() {return Collections.unmodifiableCollection(activeProducts.values());}
+    public Collection<Product> getArchiveProducts() {return Collections.unmodifiableCollection(archiveProducts.values());}
+
+    @Override
+    public String toString() {
+        return "ID: " + warehouseId + " name: " + nameWarehouse + " max size: " + maxSize
+                + " active products: " + getActiveProducts() + " archive products: " + getArchiveProducts();
+    }
 }

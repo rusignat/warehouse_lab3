@@ -1,6 +1,6 @@
-# Лабораторная работа №3. Логическое разделение классов
+# Лабораторные работы №4. Магазин и подсистема логирования
 
-Интернет-магазин на Java: склад, каталог товаров, заказы, оплата и доставка, объединённые в одну систему с помощью четырёх основных паттернов проектирования: **Фасад**, **Посредник**, **Команда**, **Цепочка обязанностей**, а также вспомогательных паттернов **Фабричный метод**, **Прототип** и **Заместитель**.
+Интернет-магазин на Java: склад, каталог товаров, заказы, оплата и доставка, объединённые в одну систему с помощью четырёх основных паттернов проектирования: **Фасад**, **Посредник**, **Команда**, **Цепочка обязанностей**, а также вспомогательных паттернов **Фабричный метод**, **Прототип**, **Заместитель** и **Адаптер **.
 Управление идёт текстовыми командами из консоли.
 
 Сначала автоматически выполняются демонстрационные сценарии, затем программа переходит в интерактивный режим.
@@ -15,6 +15,8 @@ src/
 │   ├── Command.java                         # Абстрактная базовая команда
 │   ├── CommandHistory.java                  # Стек истории выполненных команд для undo
 │   ├── CommandInvoker.java                  # Инициатор: запускает команду и сохраняет её в историю
+│   ├── SetFormatCommand.java
+│   ├── SetLoggerCommand.java
 │   └── commandType/                         # Конкретные команды
 │       ├── AddProductCommand.java
 │       ├── CancelOrderCommand.java
@@ -36,6 +38,9 @@ src/
 ├── handler/                                 # Паттерн «Цепочка обязанностей» (Chain of Responsibility)
 │   ├── Handler.java                         # Абстрактное звено цепочки
 │   ├── InputParse.java                      # Утилита разбора строки на токены (с поддержкой кавычек)
+│   ├── InputProcessor.java                 # Выполнение команд и журналирование ошибок
+│   ├── SetFormatHandler.java
+│   ├── SetLoggerHandler.java
 │   └── handlerType/                         # Конкретные обработчики команд
 │       ├── AddProductHandler.java
 │       ├── CancelOrderHandler.java
@@ -52,6 +57,21 @@ src/
 │       ├── ShowProductsHandler.java
 │       ├── ShowStatisticsHandler.java
 │       └── UndoHandler.java
+├── logger/                                  # Подсистема логирования ЛР4
+│   ├── ILogFormatter.java
+│   ├── ILogger.java
+│   ├── Level.java
+│   ├── LogEvent.java
+│   ├── LoggingProxy.java
+│   ├── Source.java
+│   ├── formatter/                           # Форматы журнала
+│   │   ├── CsvFormatter.java
+│   │   ├── JsonFormatter.java
+│   │   └── TextFormatter.java
+│   └── loggerType/                          # Способы записи журнала
+│       ├── ConsoleLogger.java
+│       ├── FileLogger.java
+│       └── NullLogger.java
 └── mediator/                                # Паттерн «Посредник» (Mediator) и подсистемы магазина
     ├── Mediator.java                        # Интерфейс посредника
     ├── ShopMediator.java                    # Координатор взаимодействия склада, заказов, оплаты и доставки
@@ -156,6 +176,60 @@ classDiagram
 ```
 
 Путь одной команды: строка из консоли → цепочка обработчиков → обработчик создаёт команду → `CommandInvoker` выполняет её и кладёт в историю (если команда откатываемая) → команда вызывает метод `ShopFacade` → фасад обращается к подсистеме или к посреднику → подсистемы сообщают посреднику о событиях.
+
+## Подсистема логирования ЛР4
+
+`LoggingProxy` — общий журнал для фасада, складов, менеджера заказов и обработчика ввода. Прокси передаёт события выбранному логгеру и закрывает предыдущий при смене. Консольный и файловый логгеры форматируют события общим интерфейсом. Файловый логгер пишет в UTF-8, а `NullLogger` отключает запись.
+
+`InputProcessor` регистрирует команды пользователя и ошибки. `Warehouse` пишет события склада и изменения цен, а `OrderManager` — создание заказов и смену их статусов.
+
+- `set_logger console`, `set_logger file <имя файла>`, `set_logger null` переключают место записи.
+- `set_format text`, `set_format json`, `set_format csv` переключают формат. В JSON файл записывается по одному объекту на строку.
+
+```mermaid
+classDiagram
+    class ILogger {
+        <<interface>>
+    }
+    class ILogFormatter {
+        <<interface>>
+    }
+    class Level {
+        <<enumeration>>
+    }
+    class Source {
+        <<enumeration>>
+    }
+    ConsoleLogger ..|> ILogger
+    FileLogger ..|> ILogger
+    NullLogger ..|> ILogger
+    LoggingProxy ..|> ILogger
+    LoggingProxy --> ILogger : текущий логгер
+    LoggingProxy --> ILogFormatter : текущий форматтер
+    ConsoleLogger --> ILogFormatter
+    FileLogger --> ILogFormatter
+    TextFormatter ..|> ILogFormatter
+    JsonFormatter ..|> ILogFormatter
+    CsvFormatter ..|> ILogFormatter
+    ILogger ..> LogEvent : log
+    ILogFormatter ..> LogEvent : format
+    LogEvent --> Level
+    LogEvent --> Source
+    ShopFacade --> ILogger
+    ShopFacade ..> LoggingProxy : переключение
+    Warehouse --> ILogger
+    OrderManager --> ILogger
+    InputProcessor --> ILogger
+    InputProcessor --> Handler
+    SetLoggerHandler --|> Handler
+    SetFormatHandler --|> Handler
+    SetLoggerHandler ..> SetLoggerCommand : создаёт
+    SetFormatHandler ..> SetFormatCommand : создаёт
+    SetLoggerCommand --|> Command
+    SetFormatCommand --|> Command
+    SetLoggerCommand --> ShopFacade : setLogger
+    SetFormatCommand --> ShopFacade : setFormat
+```
 
 ## Паттерны
 

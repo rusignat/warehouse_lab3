@@ -1,5 +1,7 @@
 package mediator.order;
 
+import logger.*;
+import logger.loggerType.NullLogger;
 import mediator.Mediator;
 
 import java.util.Collection;
@@ -11,17 +13,19 @@ public class OrderManager {
     private Mediator mediator;
     private final Map<Integer, Order> activeOrders = new HashMap<>();
     private final Map<Integer, Order> archivedOrders = new HashMap<>();
+    private ILogger logger = new NullLogger();
 
     public Order createOrder(String customer) {
         Order order = new Order(customer);
         activeOrders.put(order.getId(), order);
+        log("Заказ с ID " + order.getId() + " создан, клиент " + customer + " статус заказа " + order.getStatus().getTitle());
         return order;
     }
 
     public void submitOrder(int orderID) {
         Order order = findOrderByListOrders(orderID);
         if (mediator != null) mediator.notifyOrderCreated(order);
-
+        log("заказ с ID " + orderID + "создан и зарезервирован");
     }
 
     public void confirmPayment(int orderID) {
@@ -30,7 +34,10 @@ public class OrderManager {
             throw new IllegalStateException("Ошибка: Оплатить можно только заказ в ожидании (текущий статус: " + order.getStatus().getTitle() + ")");
         }
         if (mediator != null) mediator.notifyPaymentConfirmed(order);
+        String oldStatus = order.getStatus().getTitle();
         changeStatus(order, OrderStatus.Paid);
+        log("заказ с ID " + orderID + "оплачен, смена статуса с " + oldStatus + " на " + order.getStatus().getTitle());
+
     }
 
     public void shipOrder(int orderID) {
@@ -39,7 +46,9 @@ public class OrderManager {
             throw new IllegalStateException("Ошибка: Нельзя отгрузить неоплаченный заказ с ID " + orderID);
         }
         if (mediator != null) mediator.notifyOrderShipped(order);
+        String oldStatus = order.getStatus().getTitle();
         changeStatus(order, OrderStatus.Shipped);
+        log("Отрузка заказа с ID " + orderID + "смена статуса с " + oldStatus + " на " + order.getStatus().getTitle());
     }
 
     public void cancelOrder(int orderID) {
@@ -60,6 +69,7 @@ public class OrderManager {
         OrderStatus oldStatus = order.getStatus();
         if (mediator != null) mediator.notifyOrderCancelled(order, oldStatus);
         changeStatus(order, OrderStatus.Cancelled);
+        log("Заказ #" + orderID + " отменён пользователем (был в статусе " + oldStatus.getTitle() + ")");
     }
 
     public void deliveryOrder(int orderID) {
@@ -83,10 +93,11 @@ public class OrderManager {
     }
 
     public void changeStatus(Order order, OrderStatus newStatus) {
-        if (order.getStatus() == OrderStatus.Cancelled) {
+        OrderStatus oldStatus = order.getStatus();
+        if (oldStatus == OrderStatus.Cancelled) {
             throw new IllegalArgumentException("Ошибка: заказ уже отменен, смена статуса запрещена");
         }
-        if (order.getStatus().getPriority() >= newStatus.getPriority()) {
+        if (oldStatus.getPriority() >= newStatus.getPriority()) {
             throw new IllegalArgumentException("Ошибка: смена статуса невозможна с " + order.getStatus().getTitle() + " на " + newStatus.getTitle());
         }
         if (newStatus.isFinal() && activeOrders.containsKey(order.getId())) {
@@ -94,6 +105,19 @@ public class OrderManager {
             activeOrders.remove(order.getId());
         }
         order.setStatus(newStatus);
+        if (newStatus != OrderStatus.Cancelled) {
+            String delivery = (newStatus == OrderStatus.Shipped && order.getDeliveryType() != null) ? ", доставка " + order.getDeliveryType() : "";
+            log("Заказ #" + order.getId() + ": статус изменён " + oldStatus.getTitle() + " → " + newStatus.getTitle() + delivery);
+        }
+    }
+
+    public void setLogger(ILogger logger) {
+        if (logger == null) throw new IllegalArgumentException("Ошибка: logger не может быть null");
+        this.logger = logger;
+    }
+
+    private void log(String message) {
+        logger.log(new LogEvent(Level.INFO, Source.ORDER, message));
     }
 
     public Collection<Order> getActiveOrders() {

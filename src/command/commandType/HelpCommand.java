@@ -22,6 +22,8 @@ public class HelpCommand extends Command {
         System.out.println("  ship order <ID заказа>");
         System.out.println("  deposit <клиент> <сумма>");
         System.out.println("  show products | show orders | show statistics");
+        System.out.println("  set_logger <console|file|null> [имя файла]");
+        System.out.println("  set_format <text|json|csv>");
         System.out.println("  undo | help | exit");
     }
 }

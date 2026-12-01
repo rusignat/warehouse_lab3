@@ -1,5 +1,7 @@
 package facade;
 
+import logger.ILogger;
+import logger.LoggingProxy;
 import mediator.Mediator;
 import mediator.order.Order;
 import mediator.order.OrderManager;
@@ -19,13 +21,16 @@ public class ShopFacade {
     private OrderManager orderManager;
     private PaymentService paymentService;
     private ProductFactories productFactories;
+    private final ILogger logger;
 
-    public ShopFacade(WarehouseRegistry warehouseRegistry, OrderManager orderManager, PaymentService paymentService, ProductFactories productFactories, Mediator mediator) {
+    public ShopFacade(WarehouseRegistry warehouseRegistry, OrderManager orderManager, PaymentService paymentService, ProductFactories productFactories, Mediator mediator, ILogger logger) {
+        if (logger == null) throw new IllegalArgumentException("Ошибка: logger не может быть null");
         this.warehouseRegistry = warehouseRegistry;
         this.orderManager = orderManager;
         this.paymentService = paymentService;
         this.productFactories = productFactories;
         this.mediator = mediator;
+        this.logger = logger;
     }
 
     public Product addProduct(String type, String name, int price, int quantity, double weight) {
@@ -107,6 +112,22 @@ public class ShopFacade {
         paymentService.deposit(customer, money);
     }
 
+    public void setLogger(String type) {
+        if (logger instanceof LoggingProxy proxy) {
+            proxy.setLoggerFromString(type);
+        } else {
+            throw new IllegalStateException("Ошибка: переключение журнала требует LoggingProxy");
+        }
+    }
+
+    public void setFormat(String type) {
+        if (logger instanceof LoggingProxy proxy) {
+            proxy.setFormatterFromString(type);
+        } else {
+            throw new IllegalStateException("Ошибка: переключение журнала требует LoggingProxy");
+        }
+    }
+
     public void confirmPayment(int orderID) {
         orderManager.confirmPayment(orderID);
     }
@@ -115,9 +136,10 @@ public class ShopFacade {
         orderManager.shipOrder(orderID);
     }
 
-    public void cancelOrder(int orderID) {
+    public Order cancelOrder(int orderID) {
         Order order = orderManager.findOrderByListOrders(orderID);
         orderManager.cancelOrder(orderID);
+        return order;
     }
 
     public void getStatistic() {
@@ -152,6 +174,4 @@ public class ShopFacade {
             }
         }
     }
-
-
 }

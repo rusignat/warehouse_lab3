@@ -14,6 +14,7 @@ public abstract class Command {
 
     public abstract void execute();
 
+    public boolean isLoggable() { return true;}
     public boolean isUndoable() { return false;}
     public void undo() {
         throw new UnsupportedOperationException("Эту команду нельзя отменить");
